@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../constants/app_colors.dart';
 
 class AppTypography {
@@ -63,13 +64,13 @@ class AppTypography {
   );
 
   static TextTheme get textTheme => const TextTheme(
-        displayLarge: display,
-        headlineMedium: headline,
-        titleLarge: title,
-        bodyLarge: body,
-        bodyMedium: body,
-        bodySmall: caption,
-        labelLarge: button,
-        labelMedium: label,
-      );
+    displayLarge: display,
+    headlineMedium: headline,
+    titleLarge: title,
+    bodyLarge: body,
+    bodyMedium: body,
+    bodySmall: caption,
+    labelLarge: button,
+    labelMedium: label,
+  );
 }

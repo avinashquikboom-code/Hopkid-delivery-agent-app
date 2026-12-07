@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/services/providers.dart';
 import '../../../domain/entities/delivery_entities.dart';
 
@@ -22,5 +23,5 @@ class EarningsViewModel extends AsyncNotifier<EarningsSummary> {
 
 final earningsViewModelProvider =
     AsyncNotifierProvider<EarningsViewModel, EarningsSummary>(
-  EarningsViewModel.new,
-);
+      EarningsViewModel.new,
+    );

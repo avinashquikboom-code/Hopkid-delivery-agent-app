@@ -1,13 +1,19 @@
+import '../../../core/theme/app_typography.dart';
+import '../../../core/utils/formatters.dart';
+import '../../../core/widgets/feedback.dart';
+import '../../../core/widgets/layout.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_icons.dart';
 import '../../../core/services/providers.dart';
 import '../../../core/widgets/buttons.dart';
 import '../../../core/widgets/hopkid_app_bar.dart';
-import '../../../core/widgets/responsive_container.dart';
+import '../../../core/widgets/ui_kit.dart';
 import '../../../core/widgets/state_widgets.dart';
 import '../../../domain/entities/delivery_entities.dart';
 import '../viewmodels/orders_viewmodel.dart';
@@ -31,8 +37,9 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
   }
 
   Future<void> _load() async {
-    final order =
-        await ref.read(deliveryRepositoryProvider).getOrderById(widget.orderId);
+    final order = await ref
+        .read(deliveryRepositoryProvider)
+        .getOrderById(widget.orderId);
     if (mounted) setState(() => _order = order);
   }
 
@@ -40,6 +47,29 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
     final uri = Uri(scheme: 'tel', path: phone);
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri);
+    }
+  }
+
+  Future<void> _pickUp(String orderId) async {
+    final confirmed = await showConfirmSheet(
+      context,
+      title: 'Confirm pickup',
+      message: 'Have you collected all items for order $orderId?',
+      confirmLabel: 'Yes, Picked Up',
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _updating = true);
+    try {
+      final updated = await ref
+          .read(ordersViewModelProvider.notifier)
+          .markPickedUp(orderId);
+      if (!mounted) return;
+      setState(() => _order = updated);
+      showMessage(context, 'Order marked as picked up');
+    } catch (e) {
+      if (mounted) showMessage(context, e.toString(), isError: true);
+    } finally {
+      if (mounted) setState(() => _updating = false);
     }
   }
 
@@ -63,250 +93,152 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
 
     const steps = ['Assigned', 'Pickup', 'Delivery', 'Completed'];
 
+    final Widget? action = switch (order.status) {
+      DeliveryOrderStatus.accepted => PrimaryButton(
+        label: 'Mark as Picked Up',
+        isLoading: _updating,
+        onPressed: () => _pickUp(order.id),
+      ),
+      DeliveryOrderStatus.pickedUp ||
+      DeliveryOrderStatus.outForDelivery => PrimaryButton(
+        label: 'Navigate to Customer',
+        icon: AppIcons.navigation,
+        onPressed: () =>
+            context.push('/navigate/${Uri.encodeComponent(order.id)}'),
+      ),
+      _ => null,
+    };
+
     return Scaffold(
-      backgroundColor: AppColors.backgroundPrimary,
       appBar: HopkidAppBar(title: 'Order ${order.id}'),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          child: ResponsiveContainer(
+      bottomNavigationBar: action == null
+          ? null
+          : BottomActionBar(child: action),
+      body: PageBody(
+        children: [
+          // Rejected orders have no progress to show
+          if (order.status == DeliveryOrderStatus.rejected)
+            const ErrorBanner('This order was rejected.')
+          else ...[
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Expanded(child: SectionTitle('Order Progress')),
+                      OrderStatusPill(status: order.status),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  _ProgressSteps(steps: steps, current: stepIdx),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+          RouteCard(
+            order: order,
+            onCallPickup: () => _call(order.pickupPhone),
+            onCallCustomer: () => _call(order.customerPhone),
+          ),
+          const SizedBox(height: 14),
+          OrderItemsCard(items: order.items),
+          const SizedBox(height: 14),
+          AppCard(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 4-step Progress Tracker
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfacePrimary,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Order Progress',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Row(
-                        children: List.generate(steps.length, (i) {
-                          final done = i <= stepIdx;
-                          return Expanded(
-                            child: Column(
-                              children: [
-                                Container(
-                                  height: 28,
-                                  width: 28,
-                                  decoration: BoxDecoration(
-                                    color: done
-                                        ? AppColors.brandPrimary
-                                        : AppColors.border,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: Icon(
-                                    done ? AppIcons.check : AppIcons.circleLine,
-                                    size: 16,
-                                    color: done
-                                        ? Colors.white
-                                        : AppColors.secondaryText,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  steps[i],
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: done
-                                        ? AppColors.brandPrimary
-                                        : AppColors.secondaryText,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        }),
-                      ),
-                    ],
-                  ),
+                KeyValueRow('Distance', '${order.distanceKm} km'),
+                const SizedBox(height: 8),
+                KeyValueRow(
+                  'Estimated earning',
+                  money(order.estimatedEarnings),
                 ),
-                const SizedBox(height: 14),
-
-                // Pickup & Customer Address Cards
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfacePrimary,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Pickup Address',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.brandSecondary,
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () => _call(order.pickupPhone),
-                            icon: const Icon(
-                              AppIcons.phone,
-                              color: AppColors.brandPrimary,
-                              size: 20,
-                            ),
-                          ),
-                        ],
-                      ),
-                      Text(
-                        order.pickupName,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      Text(
-                        order.pickupAddress,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          color: AppColors.secondaryText,
-                        ),
-                      ),
-                      const Divider(height: 22),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Customer Address',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.brandSecondary,
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () => _call(order.customerPhone),
-                            icon: const Icon(
-                              AppIcons.phone,
-                              color: AppColors.brandPrimary,
-                              size: 20,
-                            ),
-                          ),
-                        ],
-                      ),
-                      Text(
-                        order.customerName,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      Text(
-                        order.customerAddress,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          color: AppColors.secondaryText,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                // Product List
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfacePrimary,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Items to Deliver',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      ...order.items.map(
-                        (item) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: Row(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(10),
-                                child: Image.asset(
-                                  item.imageAsset,
-                                  width: 48,
-                                  height: 48,
-                                  fit: BoxFit.cover,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  '${item.name} • Size ${item.size}',
-                                  style: const TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                'x${item.quantity}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.brandPrimary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                if (order.status == DeliveryOrderStatus.accepted)
-                  PrimaryButton(
-                    label: 'Mark as Picked Up',
-                    isLoading: _updating,
-                    onPressed: () async {
-                      setState(() => _updating = true);
-                      final updated = await ref
-                          .read(ordersViewModelProvider.notifier)
-                          .markPickedUp(order.id);
-                      if (mounted) {
-                        setState(() {
-                          _order = updated;
-                          _updating = false;
-                        });
-                      }
-                    },
-                  )
-                else if (order.status == DeliveryOrderStatus.pickedUp ||
-                    order.status == DeliveryOrderStatus.outForDelivery)
-                  PrimaryButton(
-                    label: 'Navigate to Customer',
-                    icon: AppIcons.navigation,
-                    onPressed: () => context.push(
-                      '/navigate/${Uri.encodeComponent(order.id)}',
-                    ),
-                  ),
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProgressSteps extends StatelessWidget {
+  final List<String> steps;
+  final int current;
+  const _ProgressSteps({required this.steps, required this.current});
+
+  @override
+  Widget build(BuildContext context) {
+    final allDone = current == steps.length - 1;
+    Widget line(bool on) => Expanded(
+      child: Container(
+        height: 3,
+        decoration: BoxDecoration(
+          color: on ? AppColors.brandPrimary : AppColors.border,
+          borderRadius: BorderRadius.circular(2),
         ),
       ),
+    );
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < steps.length; i++)
+          Expanded(
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    if (i == 0) const Spacer() else line(i <= current),
+                    CircleAvatar(
+                      radius: 14,
+                      backgroundColor: i <= current
+                          ? AppColors.brandPrimary
+                          : AppColors.border,
+                      child: i < current || allDone
+                          ? const Icon(
+                              AppIcons.check,
+                              size: 16,
+                              color: Colors.white,
+                            )
+                          : Text(
+                              '${i + 1}',
+                              style: AppTypography.label.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: i == current
+                                    ? Colors.white
+                                    : AppColors.secondaryText,
+                              ),
+                            ),
+                    ),
+                    if (i == steps.length - 1)
+                      const Spacer()
+                    else
+                      line(i < current),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    steps[i],
+                    style: AppTypography.caption.copyWith(
+                      fontSize: 11,
+                      fontWeight: i == current
+                          ? FontWeight.w800
+                          : FontWeight.w600,
+                      color: i <= current
+                          ? AppColors.brandSecondary
+                          : AppColors.secondaryText,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

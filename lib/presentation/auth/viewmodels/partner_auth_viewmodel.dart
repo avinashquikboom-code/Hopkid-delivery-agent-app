@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/errors/failures.dart';
 import '../../../core/services/providers.dart';
 
@@ -56,10 +58,9 @@ class PartnerAuthViewModel extends Notifier<PartnerAuthState> {
   Future<bool> sendOtp(String mobile) async {
     state = state.copyWith(isLoading: true, mobile: mobile, clearError: true);
     try {
-      await ref.read(partnerAuthRepositoryProvider).sendOtp(
-            countryCode: state.countryCode,
-            mobile: mobile,
-          );
+      await ref
+          .read(partnerAuthRepositoryProvider)
+          .sendOtp(countryCode: state.countryCode, mobile: mobile);
       _startResendTimer();
       state = state.copyWith(isLoading: false);
       return true;
@@ -78,7 +79,9 @@ class PartnerAuthViewModel extends Notifier<PartnerAuthState> {
   Future<bool> verifyOtp(String otp) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      await ref.read(partnerAuthRepositoryProvider).verifyOtp(
+      await ref
+          .read(partnerAuthRepositoryProvider)
+          .verifyOtp(
             countryCode: state.countryCode,
             mobile: state.mobile,
             otp: otp,
@@ -119,5 +122,5 @@ class PartnerAuthViewModel extends Notifier<PartnerAuthState> {
 
 final partnerAuthViewModelProvider =
     NotifierProvider<PartnerAuthViewModel, PartnerAuthState>(
-  PartnerAuthViewModel.new,
-);
+      PartnerAuthViewModel.new,
+    );

@@ -1,14 +1,19 @@
+import '../../../core/utils/formatters.dart';
+import '../../../core/widgets/feedback.dart';
+import '../../../core/widgets/layout.dart';
+import '../../../core/theme/app_typography.dart';
+
 import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+
 import '../../../core/constants/app_colors.dart';
-import '../../../core/constants/app_constants.dart';
-import '../../../core/constants/app_icons.dart';
 import '../../../core/services/providers.dart';
 import '../../../core/widgets/buttons.dart';
 import '../../../core/widgets/hopkid_app_bar.dart';
-import '../../../core/widgets/responsive_container.dart';
+import '../../../core/widgets/ui_kit.dart';
 import '../../../core/widgets/state_widgets.dart';
 import '../../../domain/entities/delivery_entities.dart';
 import '../viewmodels/orders_viewmodel.dart';
@@ -35,13 +40,15 @@ class _NewOrderDetailsScreenState extends ConsumerState<NewOrderDetailsScreen> {
   }
 
   Future<void> _load() async {
-    final order =
-        await ref.read(deliveryRepositoryProvider).getOrderById(widget.orderId);
+    final order = await ref
+        .read(deliveryRepositoryProvider)
+        .getOrderById(widget.orderId);
     if (!mounted) return;
     setState(() {
       _order = order;
-      _secondsLeft =
-          order.acceptCountdownSeconds > 0 ? order.acceptCountdownSeconds : 45;
+      _secondsLeft = order.acceptCountdownSeconds > 0
+          ? order.acceptCountdownSeconds
+          : 45;
     });
     _timer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (_secondsLeft <= 1) {
@@ -59,6 +66,40 @@ class _NewOrderDetailsScreenState extends ConsumerState<NewOrderDetailsScreen> {
     super.dispose();
   }
 
+  Future<void> _reject(String orderId) async {
+    final confirmed = await showConfirmSheet(
+      context,
+      title: 'Reject this order?',
+      message: 'Order $orderId will move to your Rejected list.',
+      confirmLabel: 'Reject Order',
+      destructive: true,
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _submitting = true);
+    try {
+      await ref.read(ordersViewModelProvider.notifier).rejectOrder(orderId);
+      if (mounted) context.pop();
+    } catch (e) {
+      if (mounted) showMessage(context, e.toString(), isError: true);
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _accept(String orderId) async {
+    setState(() => _submitting = true);
+    try {
+      await ref.read(ordersViewModelProvider.notifier).acceptOrder(orderId);
+      if (mounted) {
+        context.pushReplacement('/order/${Uri.encodeComponent(orderId)}');
+      }
+    } catch (e) {
+      if (mounted) showMessage(context, e.toString(), isError: true);
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final order = _order;
@@ -70,260 +111,115 @@ class _NewOrderDetailsScreenState extends ConsumerState<NewOrderDetailsScreen> {
     }
 
     final expired = _secondsLeft == 0;
+    final pending = order.status == DeliveryOrderStatus.newOrder;
+    final total = order.acceptCountdownSeconds > 0
+        ? order.acceptCountdownSeconds
+        : 45;
+    final accent = expired ? AppColors.error : AppColors.brandPrimary;
 
     return Scaffold(
-      backgroundColor: AppColors.backgroundPrimary,
       appBar: const HopkidAppBar(title: 'New Order'),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          child: ResponsiveContainer(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      bottomNavigationBar: BottomActionBar(
+        child: pending
+            ? Row(
+                children: [
+                  Expanded(
+                    child: SecondaryButton(
+                      label: 'Reject',
+                      borderColor: AppColors.error,
+                      textColor: AppColors.error,
+                      onPressed: _submitting ? null : () => _reject(order.id),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: PrimaryButton(
+                      label: 'Accept Order',
+                      isLoading: _submitting,
+                      onPressed: expired ? null : () => _accept(order.id),
+                    ),
+                  ),
+                ],
+              )
+            : PrimaryButton(
+                label: 'View Order',
+                onPressed: () => context.pushReplacement(
+                  '/order/${Uri.encodeComponent(order.id)}',
+                ),
+              ),
+      ),
+      body: PageBody(
+        children: [
+          if (pending) ...[
+            AppCard(
+              color: expired
+                  ? AppColors.error.withValues(alpha: 0.1)
+                  : AppColors.mintPastel,
+              borderColor: accent,
+              child: Row(
+                children: [
+                  SizedBox.square(
+                    dimension: 56,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        SizedBox.square(
+                          dimension: 56,
+                          child: CircularProgressIndicator(
+                            value: (_secondsLeft / total).clamp(0.0, 1.0),
+                            strokeWidth: 5,
+                            color: accent,
+                            backgroundColor: AppColors.surfacePrimary,
+                          ),
+                        ),
+                        Text('$_secondsLeft', style: AppTypography.title),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      expired
+                          ? 'Order offer expired'
+                          : 'Accept within $_secondsLeft sec',
+                      style: AppTypography.body.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    money(order.estimatedEarnings),
+                    style: AppTypography.headline,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+          RouteCard(
+            order: order,
+            header: Row(
               children: [
-                // Countdown Banner
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: expired
-                        ? AppColors.error.withValues(alpha: 0.1)
-                        : AppColors.mintPastel,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: expired ? AppColors.error : AppColors.brandPrimary,
+                Expanded(
+                  child: Text(
+                    order.id,
+                    style: AppTypography.label.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.brandPrimary,
                     ),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            AppIcons.timer,
-                            color: expired
-                                ? AppColors.error
-                                : AppColors.brandPrimary,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            expired
-                                ? 'Order offer expired'
-                                : 'Accept within $_secondsLeft sec',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: expired
-                                  ? AppColors.error
-                                  : AppColors.brandSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                      Text(
-                        'Est. ${AppConstants.currencySymbol}${order.estimatedEarnings.toInt()}',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.primaryText,
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
-                const SizedBox(height: 16),
-
-                // Locations Card
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfacePrimary,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            order.id,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.brandPrimary,
-                            ),
-                          ),
-                          Text(
-                            '${order.distanceKm} km away',
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.secondaryText,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const Divider(height: 22),
-                      const Text(
-                        'PICKUP LOCATION',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.secondaryText,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        order.pickupName,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      Text(
-                        order.pickupAddress,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          color: AppColors.secondaryText,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      const Text(
-                        'DELIVERY LOCATION',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.secondaryText,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        order.customerName,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      Text(
-                        order.customerAddress,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          color: AppColors.secondaryText,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                // Product Items
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfacePrimary,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Items (${order.items.length})',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      ...order.items.map(
-                        (item) => Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: Row(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(10),
-                                child: Image.asset(
-                                  item.imageAsset,
-                                  width: 48,
-                                  height: 48,
-                                  fit: BoxFit.cover,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  '${item.name} (${item.size})',
-                                  style: const TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                'x${item.quantity}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.brandPrimary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 22),
-
-                Row(
-                  children: [
-                    Expanded(
-                      child: SecondaryButton(
-                        label: 'Reject',
-                        borderColor: AppColors.error,
-                        textColor: AppColors.error,
-                        onPressed: _submitting
-                            ? null
-                            : () async {
-                                setState(() => _submitting = true);
-                                await ref
-                                    .read(ordersViewModelProvider.notifier)
-                                    .rejectOrder(order.id);
-                                if (context.mounted) context.pop();
-                              },
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: PrimaryButton(
-                        label: 'Accept Order',
-                        isLoading: _submitting,
-                        onPressed: expired || _submitting
-                            ? null
-                            : () async {
-                                setState(() => _submitting = true);
-                                try {
-                                  await ref
-                                      .read(ordersViewModelProvider.notifier)
-                                      .acceptOrder(order.id);
-                                  if (context.mounted) {
-                                    context.pushReplacement(
-                                      '/order/${Uri.encodeComponent(order.id)}',
-                                    );
-                                  }
-                                } catch (e) {
-                                  if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text(e.toString())),
-                                    );
-                                  }
-                                } finally {
-                                  if (mounted) {
-                                    setState(() => _submitting = false);
-                                  }
-                                }
-                              },
-                      ),
-                    ),
-                  ],
-                ),
+                if (pending)
+                  Pill(label: '${order.distanceKm} km away')
+                else
+                  OrderStatusPill(status: order.status),
               ],
             ),
           ),
-        ),
+          const SizedBox(height: 14),
+          OrderItemsCard(items: order.items),
+        ],
       ),
     );
   }

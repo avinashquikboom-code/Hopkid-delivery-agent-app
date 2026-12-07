@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../constants/app_colors.dart';
 
 class PrimaryButton extends StatelessWidget {
@@ -25,14 +26,16 @@ class PrimaryButton extends StatelessWidget {
         gradient: enabled && backgroundColor == null
             ? AppColors.primaryGradient
             : null,
-        color: backgroundColor ??
+        color:
+            backgroundColor ??
             (enabled ? null : AppColors.brandPrimary.withValues(alpha: 0.45)),
         borderRadius: BorderRadius.circular(14),
         boxShadow: enabled
             ? [
                 BoxShadow(
-                  color: (backgroundColor ?? AppColors.brandPrimary)
-                      .withValues(alpha: 0.25),
+                  color: (backgroundColor ?? AppColors.brandPrimary).withValues(
+                    alpha: 0.25,
+                  ),
                   blurRadius: 10,
                   offset: const Offset(0, 4),
                 ),
@@ -64,12 +67,16 @@ class PrimaryButton extends StatelessWidget {
                           Icon(icon, color: Colors.white, size: 18),
                           const SizedBox(width: 8),
                         ],
-                        Text(
-                          label,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
+                        Flexible(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ],
@@ -107,6 +114,7 @@ class SecondaryButton extends StatelessWidget {
         minimumSize: const Size(double.infinity, 50),
         side: BorderSide(color: color, width: 1.4),
         backgroundColor: color.withValues(alpha: 0.08),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
       child: Row(
@@ -116,12 +124,16 @@ class SecondaryButton extends StatelessWidget {
             Icon(icon, color: textColor ?? color, size: 18),
             const SizedBox(width: 8),
           ],
-          Text(
-            label,
-            style: TextStyle(
-              color: textColor ?? color,
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: textColor ?? color,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],

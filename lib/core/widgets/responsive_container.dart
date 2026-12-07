@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../responsive/responsive.dart';
 
 class ResponsiveContainer extends StatelessWidget {
@@ -19,7 +20,8 @@ class ResponsiveContainer extends StatelessWidget {
               maxWidth: Responsive.maxContentWidth(width),
             ),
             child: Padding(
-              padding: padding ??
+              padding:
+                  padding ??
                   EdgeInsets.symmetric(
                     horizontal: Responsive.horizontalPadding(width),
                   ),

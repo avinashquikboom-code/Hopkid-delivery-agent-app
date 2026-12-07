@@ -1,10 +1,14 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+
 import '../../../core/constants/app_colors.dart';
+import '../../../core/constants/app_icons.dart';
+import '../../../core/theme/app_typography.dart';
 import '../../../core/widgets/buttons.dart';
-import '../../../core/widgets/hopkid_app_bar.dart';
-import '../../../core/widgets/responsive_container.dart';
+import '../../../core/widgets/ui_kit.dart';
+import '../widgets/auth_layout.dart';
 import '../viewmodels/partner_auth_viewmodel.dart';
 
 class OtpVerificationScreen extends ConsumerStatefulWidget {
@@ -36,10 +40,33 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
   String get _otp => _digits.map((e) => e.text).join();
 
   Future<void> _verify() async {
-    final ok =
-        await ref.read(partnerAuthViewModelProvider.notifier).verifyOtp(_otp);
+    final ok = await ref
+        .read(partnerAuthViewModelProvider.notifier)
+        .verifyOtp(_otp);
     if (ok && mounted) {
       context.go('/dashboard');
+    }
+  }
+
+  /// Selects the digit so that typing replaces it.
+  void _select(int idx) {
+    _digits[idx].selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _digits[idx].text.length,
+    );
+  }
+
+  void _onDigit(int idx, String value) {
+    if (value.isNotEmpty) {
+      if (idx < 3) {
+        _focusNodes[idx + 1].requestFocus();
+        _select(idx + 1);
+      } else {
+        _focusNodes[idx].unfocus();
+      }
+    } else if (idx > 0) {
+      _focusNodes[idx - 1].requestFocus();
+      _select(idx - 1);
     }
   }
 
@@ -47,130 +74,114 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
   Widget build(BuildContext context) {
     final auth = ref.watch(partnerAuthViewModelProvider);
     final vm = ref.read(partnerAuthViewModelProvider.notifier);
+    final number = '${auth.countryCode} ${auth.mobile}'.trim();
 
-    return Scaffold(
-      backgroundColor: AppColors.surfacePrimary,
-      appBar: const HopkidAppBar(title: 'OTP Verification'),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(vertical: 28),
-          child: ResponsiveContainer(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
+    return AuthLayout(
+      showBack: true,
+      children: [
+        AuthBanner(
+          child: Row(
+            children: [
+              const IconBadge(
+                icon: AppIcons.verified,
+                background: AppColors.surfacePrimary,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Enter Verification Code',
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.primaryText,
+                    const Text('Code sent to', style: AppTypography.caption),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        number,
+                        style: AppTypography.title.copyWith(letterSpacing: 0.5),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'We sent a 4-digit OTP to ${auth.countryCode} ${auth.mobile}',
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        color: AppColors.secondaryText,
-                      ),
-                    ),
-                    const SizedBox(height: 26),
-
-                    if (auth.errorMessage != null) ...[
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: AppColors.error.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          auth.errorMessage!,
-                          style: const TextStyle(
-                            color: AppColors.error,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: List.generate(4, (idx) {
-                        return SizedBox(
-                          width: 60,
-                          child: TextField(
-                            controller: _digits[idx],
-                            focusNode: _focusNodes[idx],
-                            keyboardType: TextInputType.number,
-                            textAlign: TextAlign.center,
-                            maxLength: 1,
-                            style: const TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.w800,
-                            ),
-                            decoration: const InputDecoration(counterText: ''),
-                            onChanged: (v) {
-                              if (v.isNotEmpty && idx < 3) {
-                                _focusNodes[idx + 1].requestFocus();
-                              }
-                            },
-                          ),
-                        );
-                      }),
-                    ),
-                    const SizedBox(height: 22),
-
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Text(
-                          "Didn't receive code? ",
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: AppColors.secondaryText,
-                          ),
-                        ),
-                        if (auth.resendSeconds > 0)
-                          Text(
-                            'Resend in ${auth.resendSeconds}s',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.brandPrimary,
-                            ),
-                          )
-                        else
-                          TextButton(
-                            onPressed: () => vm.sendOtp(auth.mobile),
-                            child: const Text(
-                              'Resend OTP',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.brandPrimary,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-
-                    PrimaryButton(
-                      label: 'Verify & Continue',
-                      isLoading: auth.isLoading,
-                      onPressed: _verify,
                     ),
                   ],
                 ),
               ),
-            ),
+              TextButton(
+                onPressed: () => Navigator.of(context).maybePop(),
+                child: const Text('Change'),
+              ),
+            ],
           ),
         ),
+        const SizedBox(height: 24),
+        const Text('Enter Verification Code', style: AppTypography.headline),
+        const SizedBox(height: 4),
+        Text(
+          'Type the 4-digit OTP from the SMS.',
+          style: AppTypography.caption.copyWith(fontSize: 13.5),
+        ),
+        const SizedBox(height: 20),
+        if (auth.errorMessage != null) ErrorBanner(auth.errorMessage!),
+        Row(
+          spacing: 12,
+          children: [
+            for (var idx = 0; idx < 4; idx++) Expanded(child: _box(idx)),
+          ],
+        ),
+        const SizedBox(height: 24),
+        PrimaryButton(
+          label: 'Verify & Continue',
+          icon: AppIcons.verified,
+          isLoading: auth.isLoading,
+          onPressed: _verify,
+        ),
+        const SizedBox(height: 12),
+        Center(
+          child: auth.resendSeconds > 0
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        AppIcons.timer,
+                        size: 16,
+                        color: AppColors.secondaryText,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Resend OTP in ${auth.resendSeconds}s',
+                        style: AppTypography.label.copyWith(
+                          color: AppColors.secondaryText,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : TextButton.icon(
+                  onPressed: () => vm.sendOtp(auth.mobile),
+                  icon: const Icon(AppIcons.refresh, size: 18),
+                  label: const Text('Resend OTP'),
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _box(int idx) {
+    return TextField(
+      controller: _digits[idx],
+      focusNode: _focusNodes[idx],
+      keyboardType: TextInputType.number,
+      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+      textAlign: TextAlign.center,
+      maxLength: 1,
+      maxLengthEnforcement: MaxLengthEnforcement.enforced,
+      style: AppTypography.headline.copyWith(fontSize: 26),
+      decoration: const InputDecoration(
+        counterText: '',
+        fillColor: AppColors.surfaceSecondary,
+        contentPadding: EdgeInsets.symmetric(vertical: 18),
       ),
+      onTap: () => _select(idx),
+      onChanged: (v) => _onDigit(idx, v),
     );
   }
 }

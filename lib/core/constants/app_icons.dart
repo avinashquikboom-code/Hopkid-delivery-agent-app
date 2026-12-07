@@ -48,8 +48,11 @@ class AppIcons {
   static const IconData bank = RemixIcons.bank_line;
   static const IconData calendar = RemixIcons.calendar_check_line;
   static const IconData support = RemixIcons.customer_service_2_line;
+  static const IconData settings = RemixIcons.settings_3_line;
+  static const IconData info = RemixIcons.information_line;
   static const IconData logout = RemixIcons.logout_box_r_line;
   static const IconData box = RemixIcons.box_3_line;
   static const IconData rupee = RemixIcons.money_rupee_circle_line;
+  static const IconData arrowRight = RemixIcons.arrow_right_line;
   static const IconData arrowDown = RemixIcons.arrow_down_s_line;
 }

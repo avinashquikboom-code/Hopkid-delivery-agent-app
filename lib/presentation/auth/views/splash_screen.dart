@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/constants/app_icons.dart';
@@ -33,8 +34,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   Future<void> _checkSession() async {
     await Future.delayed(const Duration(milliseconds: 1800));
     if (!mounted) return;
-    final hasSession =
-        await ref.read(partnerAuthRepositoryProvider).hasActiveSession();
+    final hasSession = await ref
+        .read(partnerAuthRepositoryProvider)
+        .hasActiveSession();
     if (!mounted) return;
     context.go(hasSession ? '/dashboard' : '/login');
   }
@@ -53,12 +55,11 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
         child: FadeTransition(
           opacity: _fade,
           child: Center(
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Spacer(flex: 2),
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
@@ -107,7 +108,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                       ),
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(height: 40),
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 340),
                     child: ClipRRect(
@@ -130,7 +131,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                       letterSpacing: 0.3,
                     ),
                   ),
-                  const Spacer(),
                 ],
               ),
             ),

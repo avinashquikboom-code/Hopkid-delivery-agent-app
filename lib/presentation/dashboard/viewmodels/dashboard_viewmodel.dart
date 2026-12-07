@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/services/providers.dart';
 import '../../../domain/entities/delivery_entities.dart';
 
@@ -6,10 +7,7 @@ class DashboardState {
   final DeliveryPartner partner;
   final DashboardOverview overview;
 
-  const DashboardState({
-    required this.partner,
-    required this.overview,
-  });
+  const DashboardState({required this.partner, required this.overview});
 }
 
 class DashboardViewModel extends AsyncNotifier<DashboardState> {
@@ -43,5 +41,5 @@ class DashboardViewModel extends AsyncNotifier<DashboardState> {
 
 final dashboardViewModelProvider =
     AsyncNotifierProvider<DashboardViewModel, DashboardState>(
-  DashboardViewModel.new,
-);
+      DashboardViewModel.new,
+    );

@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
 import '../constants/app_constants.dart';
 import '../errors/failures.dart';
 
@@ -7,23 +8,24 @@ class ApiClient {
   final Dio _dio;
   final FlutterSecureStorage _secureStorage;
 
-  ApiClient({
-    Dio? dio,
-    FlutterSecureStorage? secureStorage,
-  })  : _secureStorage = secureStorage ?? const FlutterSecureStorage(),
-        _dio = dio ??
-            Dio(
-              BaseOptions(
-                baseUrl: AppConstants.apiBaseUrl,
-                connectTimeout: AppConstants.apiTimeout,
-                receiveTimeout: AppConstants.apiTimeout,
-                headers: {'Content-Type': 'application/json'},
-              ),
-            ) {
+  ApiClient({Dio? dio, FlutterSecureStorage? secureStorage})
+    : _secureStorage = secureStorage ?? const FlutterSecureStorage(),
+      _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              baseUrl: AppConstants.apiBaseUrl,
+              connectTimeout: AppConstants.apiTimeout,
+              receiveTimeout: AppConstants.apiTimeout,
+              headers: {'Content-Type': 'application/json'},
+            ),
+          ) {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          final token = await _secureStorage.read(key: AppConstants.tokenStorageKey);
+          final token = await _secureStorage.read(
+            key: AppConstants.tokenStorageKey,
+          );
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
           }

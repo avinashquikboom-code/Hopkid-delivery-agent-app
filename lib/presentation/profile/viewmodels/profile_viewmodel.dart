@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/services/providers.dart';
 import '../../../domain/entities/delivery_entities.dart';
 
@@ -39,7 +40,9 @@ class PartnerProfileViewModel extends AsyncNotifier<ProfileBundle> {
     required String city,
     required String vehicleNumber,
   }) async {
-    await ref.read(deliveryRepositoryProvider).updateProfile(
+    await ref
+        .read(deliveryRepositoryProvider)
+        .updateProfile(
           name: name,
           email: email,
           city: city,
@@ -71,5 +74,5 @@ class PartnerProfileViewModel extends AsyncNotifier<ProfileBundle> {
 
 final partnerProfileViewModelProvider =
     AsyncNotifierProvider<PartnerProfileViewModel, ProfileBundle>(
-  PartnerProfileViewModel.new,
-);
+      PartnerProfileViewModel.new,
+    );

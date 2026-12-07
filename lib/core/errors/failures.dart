@@ -4,7 +4,9 @@ abstract class Failure {
 }
 
 class NetworkFailure extends Failure {
-  const NetworkFailure([super.message = 'No internet connection. Please retry.']);
+  const NetworkFailure([
+    super.message = 'No internet connection. Please retry.',
+  ]);
 }
 
 class ServerFailure extends Failure {

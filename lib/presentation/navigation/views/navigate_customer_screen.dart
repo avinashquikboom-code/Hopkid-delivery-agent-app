@@ -1,14 +1,18 @@
+import '../../../core/widgets/ui_kit.dart';
+import '../../../core/widgets/layout.dart';
+import '../../../core/theme/app_typography.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_icons.dart';
 import '../../../core/services/providers.dart';
 import '../../../core/widgets/buttons.dart';
 import '../../../core/widgets/hopkid_app_bar.dart';
-import '../../../core/widgets/responsive_container.dart';
 import '../../../core/widgets/state_widgets.dart';
 import '../../../domain/entities/delivery_entities.dart';
 
@@ -33,8 +37,9 @@ class _NavigateCustomerScreenState
   }
 
   Future<void> _init() async {
-    final order =
-        await ref.read(deliveryRepositoryProvider).getOrderById(widget.orderId);
+    final order = await ref
+        .read(deliveryRepositoryProvider)
+        .getOrderById(widget.orderId);
     if (mounted) setState(() => _order = order);
 
     try {
@@ -83,6 +88,11 @@ class _NavigateCustomerScreenState
     }
   }
 
+  Future<void> _call(String phone) async {
+    final uri = Uri(scheme: 'tel', path: phone);
+    if (await canLaunchUrl(uri)) await launchUrl(uri);
+  }
+
   @override
   Widget build(BuildContext context) {
     final order = _order;
@@ -94,160 +104,106 @@ class _NavigateCustomerScreenState
     }
 
     return Scaffold(
-      backgroundColor: AppColors.backgroundPrimary,
       appBar: const HopkidAppBar(title: 'Navigate to Customer'),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          child: ResponsiveContainer(
+      bottomNavigationBar: BottomActionBar(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PrimaryButton(
+              label: 'Start Navigation',
+              icon: AppIcons.navigation,
+              onPressed: () => _openGoogleMaps(order),
+            ),
+            const SizedBox(height: 10),
+            SecondaryButton(
+              label: 'Reached Customer • Deliver',
+              icon: AppIcons.checkCircleFill,
+              onPressed: () =>
+                  context.push('/deliver/${Uri.encodeComponent(order.id)}'),
+            ),
+          ],
+        ),
+      ),
+      body: PageBody(
+        children: [
+          AppCard(
+            color: AppColors.mintPastel,
+            borderColor: AppColors.brandPrimary,
             child: Column(
               children: [
-                // Route Map Preview Card
-                Container(
-                  height: 240,
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: AppColors.mintPastel,
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: AppColors.brandPrimary),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.surfacePrimary,
-                              borderRadius: BorderRadius.circular(99),
-                            ),
-                            child: Text(
-                              '${order.distanceKm} km • ${order.etaMinutes} mins',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                color: AppColors.brandPrimary,
-                              ),
-                            ),
-                          ),
-                          const Icon(
-                            AppIcons.route,
-                            color: AppColors.brandSecondary,
-                            size: 26,
-                          ),
-                        ],
-                      ),
-                      const Icon(
-                        AppIcons.mapPinFill,
-                        size: 54,
-                        color: AppColors.brandPrimary,
-                      ),
-                      Text(
-                        _locationStatus,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.secondaryText,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                // Customer Card
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfacePrimary,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        order.customerName,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        order.customerAddress,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: AppColors.secondaryText,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        order.customerPhone,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.brandPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: SecondaryButton(
-                              label: 'Call',
-                              icon: AppIcons.phone,
-                              onPressed: () async {
-                                final uri = Uri(
-                                  scheme: 'tel',
-                                  path: order.customerPhone,
-                                );
-                                if (await canLaunchUrl(uri)) {
-                                  await launchUrl(uri);
-                                }
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: SecondaryButton(
-                              label: 'WhatsApp',
-                              icon: AppIcons.whatsapp,
-                              onPressed: () =>
-                                  _openWhatsApp(order.customerPhone),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                PrimaryButton(
-                  label: 'Start Navigation',
-                  icon: AppIcons.navigation,
-                  onPressed: () => _openGoogleMaps(order),
+                const SizedBox(height: 12),
+                const Icon(
+                  AppIcons.mapPinFill,
+                  size: 56,
+                  color: AppColors.brandPrimary,
                 ),
                 const SizedBox(height: 12),
-                SecondaryButton(
-                  label: 'Reached Customer • Deliver Order',
-                  icon: AppIcons.checkCircleFill,
-                  onPressed: () => context.push(
-                    '/deliver/${Uri.encodeComponent(order.id)}',
-                  ),
+                Text(
+                  _locationStatus,
+                  textAlign: TextAlign.center,
+                  style: AppTypography.caption,
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: StatTile(
+                        icon: AppIcons.route,
+                        label: 'Distance',
+                        value: '${order.distanceKm} km',
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: StatTile(
+                        icon: AppIcons.timer,
+                        label: 'ETA',
+                        value: '${order.etaMinutes} mins',
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
-        ),
+          const SizedBox(height: 14),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(order.customerName, style: AppTypography.title),
+                const SizedBox(height: 4),
+                Text(order.customerAddress, style: AppTypography.caption),
+                Text(
+                  order.customerPhone,
+                  style: AppTypography.label.copyWith(
+                    color: AppColors.brandPrimary,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: SecondaryButton(
+                        label: 'Call',
+                        icon: AppIcons.phone,
+                        onPressed: () => _call(order.customerPhone),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: SecondaryButton(
+                        label: 'WhatsApp',
+                        icon: AppIcons.whatsapp,
+                        onPressed: () => _openWhatsApp(order.customerPhone),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

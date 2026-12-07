@@ -1,5 +1,9 @@
+import '../../presentation/earnings/views/earnings_sub_screens.dart';
+import '../../presentation/profile/views/settings_screen.dart';
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+
 import '../../presentation/auth/views/login_mobile_screen.dart';
 import '../../presentation/auth/views/otp_verification_screen.dart';
 import '../../presentation/auth/views/splash_screen.dart';
@@ -12,13 +16,27 @@ import '../../presentation/orders/views/order_details_screen.dart';
 import '../../presentation/orders/views/orders_list_screen.dart';
 import '../../presentation/profile/views/my_profile_screen.dart';
 import '../../presentation/profile/views/supporting_profile_screens.dart';
+import '../../presentation/earnings/views/payout_details_screen.dart';
+import '../constants/app_icons.dart';
 import '../widgets/bottom_navigation_widget.dart';
+import '../widgets/state_widgets.dart';
 
 final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 
 final GoRouter partnerRouter = GoRouter(
   navigatorKey: rootNavigatorKey,
   initialLocation: '/splash',
+  errorBuilder: (context, state) => Scaffold(
+    body: SafeArea(
+      child: EmptyStateWidget(
+        icon: AppIcons.error,
+        title: 'Page not found',
+        subtitle: 'This screen does not exist.',
+        actionLabel: 'Go Home',
+        onAction: () => context.go('/dashboard'),
+      ),
+    ),
+  ),
   routes: [
     GoRoute(path: '/splash', builder: (_, _) => const SplashScreen()),
     GoRoute(path: '/login', builder: (_, _) => const LoginMobileScreen()),
@@ -84,6 +102,23 @@ final GoRouter partnerRouter = GoRouter(
       builder: (context, state) => DeliverOrderScreen(
         orderId: Uri.decodeComponent(state.pathParameters['orderId'] ?? ''),
       ),
+    ),
+    GoRoute(
+      path: '/earnings/payout/:payoutId',
+      builder: (context, state) =>
+          PayoutDetailsScreen(payoutId: state.pathParameters['payoutId'] ?? ''),
+    ),
+    GoRoute(
+      path: '/earnings/details',
+      builder: (_, _) => const EarningDetailsScreen(),
+    ),
+    GoRoute(
+      path: '/earnings/payouts',
+      builder: (_, _) => const PayoutHistoryScreen(),
+    ),
+    GoRoute(
+      path: '/profile/settings',
+      builder: (_, _) => const SettingsScreen(),
     ),
     GoRoute(
       path: '/notifications',

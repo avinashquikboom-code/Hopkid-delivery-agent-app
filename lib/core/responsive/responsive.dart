@@ -7,14 +7,11 @@ class Responsive {
       MediaQuery.sizeOf(context).width >= 768;
 
   static double horizontalPadding(double width) {
-    if (width >= 1024) return 32;
     if (width >= 768) return 24;
     if (width < 360) return 12;
     return 16;
   }
 
-  static double maxContentWidth(double width) {
-    if (width >= 1100) return 960;
-    return width;
-  }
+  /// Single readable column on tablets and large screens.
+  static double maxContentWidth(double width) => width > 680 ? 680 : width;
 }

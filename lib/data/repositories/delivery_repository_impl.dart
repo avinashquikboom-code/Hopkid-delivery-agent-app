@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+
 import '../../../core/errors/failures.dart';
 import '../../../core/network/api_client.dart';
 import '../../../domain/entities/delivery_entities.dart';
@@ -25,7 +26,9 @@ class PartnerAuthRepositoryImpl implements PartnerAuthRepository {
   }) async {
     final clean = mobile.replaceAll(RegExp(r'\D'), '');
     if (clean.length < 10) {
-      throw const ValidationFailure('Please enter a valid 10-digit mobile number.');
+      throw const ValidationFailure(
+        'Please enter a valid 10-digit mobile number.',
+      );
     }
     if (_apiClient.isConfigured) {
       await _apiClient.post<dynamic>(
@@ -56,7 +59,9 @@ class PartnerAuthRepositoryImpl implements PartnerAuthRepository {
       }
     }
     if (otp.trim() == '0000') {
-      throw const ValidationFailure('Invalid or expired OTP. Please try again.');
+      throw const ValidationFailure(
+        'Invalid or expired OTP. Please try again.',
+      );
     }
     await _storage.saveToken('hopkid_partner_session_token');
   }
@@ -134,9 +139,12 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
     if (_apiClient.isConfigured) {
       await _apiClient.get<dynamic>('/partner/dashboard');
     }
-    final incoming = _orders.where((o) => o.status == DeliveryOrderStatus.newOrder);
-    final deliveredCount =
-        _orders.where((o) => o.status == DeliveryOrderStatus.delivered).length;
+    final incoming = _orders.where(
+      (o) => o.status == DeliveryOrderStatus.newOrder,
+    );
+    final deliveredCount = _orders
+        .where((o) => o.status == DeliveryOrderStatus.delivered)
+        .length;
     return DashboardOverview(
       totalOrdersToday: _orders.length + 7,
       todaysEarnings: PartnerDemoData.earnings.today,
@@ -173,7 +181,9 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
     final idx = _orders.indexWhere((o) => o.id == orderId);
     if (idx < 0) throw const ServerFailure('Order no longer available.');
     if (_orders[idx].status != DeliveryOrderStatus.newOrder) {
-      throw const ValidationFailure('Order has already been accepted or expired.');
+      throw const ValidationFailure(
+        'Order has already been accepted or expired.',
+      );
     }
     _orders[idx] = _orders[idx].copyWith(status: DeliveryOrderStatus.accepted);
     return _orders[idx];
@@ -186,7 +196,9 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
     }
     final idx = _orders.indexWhere((o) => o.id == orderId);
     if (idx >= 0) {
-      _orders[idx] = _orders[idx].copyWith(status: DeliveryOrderStatus.rejected);
+      _orders[idx] = _orders[idx].copyWith(
+        status: DeliveryOrderStatus.rejected,
+      );
     }
   }
 
@@ -225,7 +237,9 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
     required List<String> proofImagePaths,
   }) async {
     if (proofImagePaths.isEmpty) {
-      throw const ValidationFailure('Please capture at least 1 delivery proof photo.');
+      throw const ValidationFailure(
+        'Please capture at least 1 delivery proof photo.',
+      );
     }
     final validOtp = await verifyDeliveryOtp(orderId, otp);
     if (!validOtp) {
@@ -235,7 +249,8 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
       final formData = FormData.fromMap({
         'otp': otp,
         'files': [
-          for (final path in proofImagePaths) await MultipartFile.fromFile(path),
+          for (final path in proofImagePaths)
+            await MultipartFile.fromFile(path),
         ],
       });
       await _apiClient.post<dynamic>(
@@ -245,7 +260,9 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
     }
     final idx = _orders.indexWhere((o) => o.id == orderId);
     if (idx >= 0) {
-      _orders[idx] = _orders[idx].copyWith(status: DeliveryOrderStatus.delivered);
+      _orders[idx] = _orders[idx].copyWith(
+        status: DeliveryOrderStatus.delivered,
+      );
       return _orders[idx];
     }
     throw const ServerFailure('Order not found.');
