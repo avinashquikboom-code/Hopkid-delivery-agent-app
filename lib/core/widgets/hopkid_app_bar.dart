@@ -50,8 +50,9 @@ class HopkidAppBar extends StatelessWidget implements PreferredSizeWidget {
     if (!showBack) return false;
     if (!automaticallyImplyLeading) return false;
     final router = GoRouter.maybeOf(context);
-    if (router != null)
+    if (router != null) {
       return router.canPop() || Navigator.of(context).canPop();
+    }
     return Navigator.of(context).canPop();
   }
 

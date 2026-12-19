@@ -61,10 +61,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
                     decoration: BoxDecoration(
                       color: AppColors.surfacePrimary,
-                      shape: BoxShape.circle,
+                      borderRadius: BorderRadius.circular(24),
                       boxShadow: [
                         BoxShadow(
                           color: AppColors.brandPrimary.withValues(alpha: 0.16),
@@ -73,22 +73,13 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                         ),
                       ],
                     ),
-                    child: const Icon(
-                      AppIcons.crownFill,
-                      size: 40,
-                      color: AppColors.brandPrimary,
+                    child: Image.asset(
+                      'assets/images/hopkid_logo.png',
+                      height: 64,
+                      fit: BoxFit.contain,
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  const Text(
-                    AppConstants.appName,
-                    style: TextStyle(
-                      fontSize: 38,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.brandPrimary,
-                      letterSpacing: -0.6,
-                    ),
-                  ),
+                  const SizedBox(height: 8),
                   Container(
                     margin: const EdgeInsets.only(top: 6),
                     padding: const EdgeInsets.symmetric(
