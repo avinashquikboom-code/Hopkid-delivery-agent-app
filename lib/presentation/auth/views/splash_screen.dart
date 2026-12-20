@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_constants.dart';
-import '../../../core/constants/app_icons.dart';
 import '../../../core/services/providers.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {

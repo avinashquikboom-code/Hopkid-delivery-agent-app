@@ -1,31 +1,37 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../constants/app_colors.dart';
+import 'hopkid_typography.dart';
 
 class AppTypography {
   AppTypography._();
 
-  static const String fontFamily = 'Nunito';
+  static const String brandFont = HopkidTypography.brandFont;
+  static const String bodyFont = HopkidTypography.bodyFont;
+  static const String fontFamily = bodyFont;
 
   static const TextStyle display = TextStyle(
-    fontFamily: fontFamily,
+    fontFamily: brandFont,
+    fontFamilyFallback: HopkidTypography.brandFallback,
     fontSize: 30,
-    fontWeight: FontWeight.w800,
+    fontWeight: FontWeight.w700,
     color: AppColors.primaryText,
     letterSpacing: -0.4,
   );
 
   static const TextStyle headline = TextStyle(
-    fontFamily: fontFamily,
+    fontFamily: brandFont,
+    fontFamilyFallback: HopkidTypography.brandFallback,
     fontSize: 22,
-    fontWeight: FontWeight.w800,
+    fontWeight: FontWeight.w700,
     color: AppColors.primaryText,
   );
 
   static const TextStyle title = TextStyle(
-    fontFamily: fontFamily,
+    fontFamily: brandFont,
+    fontFamilyFallback: HopkidTypography.brandFallback,
     fontSize: 18,
-    fontWeight: FontWeight.w700,
+    fontWeight: FontWeight.w600,
     color: AppColors.primaryText,
   );
 
