@@ -6,10 +6,10 @@ class AppConstants {
   static const String tagline = 'Pick • Deliver • Earn';
   static const String currencySymbol = '₹';
 
-  // Configure via --dart-define=API_BASE_URL=https://api.hopkid.in/v1
+  // Configure via --dart-define=API_BASE_URL=https://api.hopkid.hariharibol.com/api/v1
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: '',
+    defaultValue: 'https://api.hopkid.hariharibol.com/api/v1',
   );
 
   static const Duration apiTimeout = Duration(seconds: 15);
