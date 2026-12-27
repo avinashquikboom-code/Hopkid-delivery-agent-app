@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 class HopkidTypography {
   HopkidTypography._();
 
-  static const String brandFont = 'Fredoka';
+  static const String brandFont = 'Inter';
   static const String bodyFont = 'Inter';
 
   static const List<String> brandFallback = <String>['Inter', 'sans-serif'];
