@@ -6,10 +6,15 @@ class AppConstants {
   static const String tagline = 'Pick • Deliver • Earn';
   static const String currencySymbol = '₹';
 
-  // Configure via --dart-define=API_BASE_URL=https://api.hopkid.hariharibol.com/api/v1
+  // Production URL (commented out for local testing):
+  // static const String apiBaseUrl = String.fromEnvironment(
+  //   'API_BASE_URL',
+  //   defaultValue: 'https://api.hopkid.hariharibol.com/api/v1',
+  // );
+  // Local backend URL on your Mac Wi-Fi IP (for physical Android/iPhone devices):
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://api.hopkid.hariharibol.com/api/v1',
+    defaultValue: 'http://172.20.10.2:5005/api/v1',
   );
 
   static const Duration apiTimeout = Duration(seconds: 15);

@@ -28,6 +28,7 @@ class OrderDetailsScreen extends ConsumerStatefulWidget {
 
 class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
   DeliveryOrder? _order;
+  String? _error;
   bool _updating = false;
 
   @override
@@ -37,10 +38,15 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
   }
 
   Future<void> _load() async {
-    final order = await ref
-        .read(deliveryRepositoryProvider)
-        .getOrderById(widget.orderId);
-    if (mounted) setState(() => _order = order);
+    setState(() => _error = null);
+    try {
+      final order = await ref
+          .read(deliveryRepositoryProvider)
+          .getOrderById(widget.orderId);
+      if (mounted) setState(() => _order = order);
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    }
   }
 
   Future<void> _call(String phone) async {
@@ -76,6 +82,12 @@ class _OrderDetailsScreenState extends ConsumerState<OrderDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     final order = _order;
+    if (_error != null) {
+      return Scaffold(
+        appBar: const HopkidAppBar(title: 'Order Details'),
+        body: HopkidErrorWidget(message: _error!, onRetry: _load),
+      );
+    }
     if (order == null) {
       return const Scaffold(
         appBar: HopkidAppBar(title: 'Order Details'),

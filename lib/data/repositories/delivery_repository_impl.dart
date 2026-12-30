@@ -5,7 +5,6 @@ import '../../../core/network/api_client.dart';
 import '../../../domain/entities/delivery_entities.dart';
 import '../../../domain/repositories/delivery_repository.dart';
 import '../datasources/local/partner_local_storage.dart';
-import '../datasources/remote/partner_demo_data.dart';
 
 class PartnerAuthRepositoryImpl implements PartnerAuthRepository {
   final ApiClient _apiClient;
@@ -16,11 +15,23 @@ class PartnerAuthRepositoryImpl implements PartnerAuthRepository {
   @override
   Future<bool> hasActiveSession() async {
     final token = await _storage.getToken();
-    return token != null && token.isNotEmpty;
+    if (token == null || token.isEmpty) return false;
+    try {
+      await _apiClient.get<Map<String, dynamic>>('/partner/auth/me');
+      return true;
+    } on AuthFailure {
+      await _storage.clearSession();
+      return false;
+    } on NetworkFailure {
+      // Allow offline launch to proceed to UI where retry is available.
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   @override
-  Future<void> sendOtp({
+  Future<String?> sendOtp({
     required String countryCode,
     required String mobile,
   }) async {
@@ -30,12 +41,11 @@ class PartnerAuthRepositoryImpl implements PartnerAuthRepository {
         'Please enter a valid 10-digit mobile number.',
       );
     }
-    if (_apiClient.isConfigured) {
-      await _apiClient.post<dynamic>(
-        '/partner/auth/send-otp',
-        data: {'countryCode': countryCode, 'mobile': clean},
-      );
-    }
+    final res = await _apiClient.post<Map<String, dynamic>>(
+      '/partner/auth/send-otp',
+      data: {'countryCode': countryCode, 'mobile': clean},
+    );
+    return res.data?['devOtp']?.toString();
   }
 
   @override
@@ -47,52 +57,123 @@ class PartnerAuthRepositoryImpl implements PartnerAuthRepository {
     if (otp.trim().length < 4) {
       throw const ValidationFailure('Please enter a valid 4-digit OTP.');
     }
-    if (_apiClient.isConfigured) {
-      final res = await _apiClient.post<Map<String, dynamic>>(
-        '/partner/auth/verify-otp',
-        data: {'countryCode': countryCode, 'mobile': mobile, 'otp': otp},
-      );
-      final token = res.data?['accessToken'] as String?;
-      if (token != null) {
-        await _storage.saveToken(token);
-        return;
-      }
+    final res = await _apiClient.post<Map<String, dynamic>>(
+      '/partner/auth/verify-otp',
+      data: {'countryCode': countryCode, 'mobile': mobile, 'otp': otp.trim()},
+    );
+    final token = res.data?['accessToken']?.toString();
+    final refreshToken = res.data?['refreshToken']?.toString();
+    if (token == null || token.isEmpty) {
+      throw const ServerFailure('Login token was not returned by the server.');
     }
-    if (otp.trim() == '0000') {
-      throw const ValidationFailure(
-        'Invalid or expired OTP. Please try again.',
-      );
-    }
-    await _storage.saveToken('hopkid_partner_session_token');
+    await _storage.saveTokens(accessToken: token, refreshToken: refreshToken);
   }
 
   @override
-  Future<void> logout() => _storage.clearToken();
+  Future<void> logout() async {
+    try {
+      await _apiClient.post<dynamic>('/partner/auth/logout');
+    } catch (_) {
+      // Clear local session regardless of network errors.
+    }
+    await _storage.clearSession();
+  }
 }
 
 class DeliveryRepositoryImpl implements DeliveryRepository {
   final ApiClient _apiClient;
 
-  DeliveryPartner _partner = PartnerDemoData.partner;
-  final List<DeliveryOrder> _orders = List<DeliveryOrder>.from(
-    PartnerDemoData.orders,
-  );
-  final List<PartnerDocument> _documents = List<PartnerDocument>.from(
-    PartnerDemoData.documents,
-  );
-  BankAccount _bankAccount = PartnerDemoData.bankAccount;
-  final List<AttendanceRecord> _attendance = List<AttendanceRecord>.from(
-    PartnerDemoData.attendance,
-  );
-
   DeliveryRepositoryImpl(this._apiClient);
+
+  DeliveryPartner _parsePartner(Map<String, dynamic> raw) {
+    final m = (raw['partner'] is Map)
+        ? Map<String, dynamic>.from(raw['partner'] as Map)
+        : raw;
+    return DeliveryPartner(
+      id: (m['id'] ?? '0').toString(),
+      name: (m['name'] ?? 'Delivery Partner').toString(),
+      mobile: (m['mobile'] ?? '').toString(),
+      email: (m['email'] ?? '').toString(),
+      city: (m['city'] ?? 'Hopkid Hub').toString(),
+      vehicleNumber: (m['vehicleNumber'] ?? '').toString(),
+      isVerified: m['isVerified'] == true,
+      isOnline: m['isOnline'] == true,
+    );
+  }
+
+  DeliveryOrderStatus _parseStatus(String? value) => switch (value) {
+    'accepted' => DeliveryOrderStatus.accepted,
+    'pickedUp' => DeliveryOrderStatus.pickedUp,
+    'outForDelivery' => DeliveryOrderStatus.outForDelivery,
+    'delivered' => DeliveryOrderStatus.delivered,
+    'rejected' => DeliveryOrderStatus.rejected,
+    _ => DeliveryOrderStatus.newOrder,
+  };
+
+  DeliveryOrder _parseOrder(Map<String, dynamic> m) {
+    final rawItems = m['items'] as List<dynamic>? ?? const [];
+    final items = rawItems
+        .whereType<Map>()
+        .map((it) {
+          final map = Map<String, dynamic>.from(it);
+          return OrderProductItem(
+            id: (map['id'] ?? '1').toString(),
+            name: (map['name'] ?? 'Hopkid Product').toString(),
+            size: (map['size'] ?? 'Std').toString(),
+            quantity: _toInt(map['quantity'], fallback: 1),
+            imageAsset: (map['imageAsset'] ?? 'assets/images/delivery_hero.jpg')
+                .toString(),
+          );
+        })
+        .toList();
+
+    return DeliveryOrder(
+      id: (m['id'] ?? '').toString(),
+      status: _parseStatus(m['status']?.toString()),
+      distanceKm: _toDouble(m['distanceKm'], fallback: 2.5),
+      etaMinutes: _toInt(m['etaMinutes'], fallback: 20),
+      acceptCountdownSeconds: _toInt(m['acceptCountdownSeconds'], fallback: 45),
+      estimatedEarnings: _toDouble(m['estimatedEarnings'], fallback: 45),
+      pickupName: (m['pickupName'] ?? 'Hopkid Store Hub').toString(),
+      pickupAddress: (m['pickupAddress'] ?? '').toString(),
+      pickupPhone: (m['pickupPhone'] ?? '').toString(),
+      customerName: (m['customerName'] ?? 'Customer').toString(),
+      customerAddress: (m['customerAddress'] ?? '').toString(),
+      customerPhone: (m['customerPhone'] ?? '').toString(),
+      customerLat: _toDouble(m['customerLat'], fallback: 19.076),
+      customerLng: _toDouble(m['customerLng'], fallback: 72.8777),
+      items: items.isEmpty
+          ? const [
+              OrderProductItem(
+                id: '1',
+                name: 'Hopkid Package',
+                size: 'Std',
+                quantity: 1,
+                imageAsset: 'assets/images/delivery_hero.jpg',
+              ),
+            ]
+          : items,
+      deliveryOtp: (m['deliveryOtp'] ?? '').toString(),
+      createdAt: (m['createdAt'] ?? '').toString(),
+    );
+  }
+
+  static int _toInt(dynamic v, {int fallback = 0}) {
+    if (v is int) return v;
+    if (v is num) return v.toInt();
+    return int.tryParse(v?.toString() ?? '') ?? fallback;
+  }
+
+  static double _toDouble(dynamic v, {double fallback = 0}) {
+    if (v is double) return v;
+    if (v is num) return v.toDouble();
+    return double.tryParse(v?.toString() ?? '') ?? fallback;
+  }
 
   @override
   Future<DeliveryPartner> getProfile() async {
-    if (_apiClient.isConfigured) {
-      await _apiClient.get<dynamic>('/partner/profile');
-    }
-    return _partner;
+    final res = await _apiClient.get<Map<String, dynamic>>('/partner/profile');
+    return _parsePartner(res.data ?? const {});
   }
 
   @override
@@ -102,132 +183,108 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
     required String city,
     required String vehicleNumber,
   }) async {
-    if (_apiClient.isConfigured) {
-      await _apiClient.patch<dynamic>(
-        '/partner/profile',
-        data: {
-          'name': name,
-          'email': email,
-          'city': city,
-          'vehicleNumber': vehicleNumber,
-        },
-      );
-    }
-    _partner = _partner.copyWith(
-      name: name,
-      email: email,
-      city: city,
-      vehicleNumber: vehicleNumber,
+    final res = await _apiClient.patch<Map<String, dynamic>>(
+      '/partner/profile',
+      data: {
+        'name': name,
+        'email': email,
+        'city': city,
+        'vehicleNumber': vehicleNumber,
+      },
     );
-    return _partner;
+    return _parsePartner(res.data ?? const {});
   }
 
   @override
   Future<bool> toggleOnlineStatus(bool isOnline) async {
-    if (_apiClient.isConfigured) {
-      await _apiClient.patch<dynamic>(
-        '/partner/availability',
-        data: {'isOnline': isOnline},
-      );
-    }
-    _partner = _partner.copyWith(isOnline: isOnline);
-    return isOnline;
+    final res = await _apiClient.patch<Map<String, dynamic>>(
+      '/partner/availability',
+      data: {
+        'isOnline': isOnline,
+        'availability': isOnline ? 'ONLINE' : 'OFFLINE',
+      },
+    );
+    return res.data?['isOnline'] == true;
   }
 
   @override
   Future<DashboardOverview> getDashboardOverview() async {
-    if (_apiClient.isConfigured) {
-      await _apiClient.get<dynamic>('/partner/dashboard');
-    }
-    final incoming = _orders.where(
-      (o) => o.status == DeliveryOrderStatus.newOrder,
+    final res = await _apiClient.get<Map<String, dynamic>>(
+      '/partner/dashboard',
     );
-    final deliveredCount = _orders
-        .where((o) => o.status == DeliveryOrderStatus.delivered)
-        .length;
+    final data = res.data ?? const {};
+    final incoming = data['incomingOrder'];
     return DashboardOverview(
-      totalOrdersToday: _orders.length + 7,
-      todaysEarnings: PartnerDemoData.earnings.today,
-      deliveredOrdersToday: deliveredCount + 6,
-      incomingOrder: incoming.isEmpty ? null : incoming.first,
+      totalOrdersToday: _toInt(data['totalOrdersToday']),
+      todaysEarnings: _toDouble(data['todaysEarnings']),
+      deliveredOrdersToday: _toInt(data['deliveredOrdersToday']),
+      incomingOrder: incoming is Map
+          ? _parseOrder(Map<String, dynamic>.from(incoming))
+          : null,
     );
   }
 
   @override
   Future<List<DeliveryOrder>> getOrders({DeliveryOrderStatus? status}) async {
-    if (_apiClient.isConfigured) {
-      await _apiClient.get<dynamic>(
-        '/partner/orders',
-        queryParameters: {if (status != null) 'status': status.name},
-      );
-    }
-    if (status == null) return List.unmodifiable(_orders);
-    return _orders.where((o) => o.status == status).toList();
+    final res = await _apiClient.get<Map<String, dynamic>>(
+      '/partner/orders',
+      queryParameters: {if (status != null) 'status': status.name},
+    );
+    final raw = (res.data?['items'] ?? res.data?['orders']) as List<dynamic>? ??
+        const [];
+    return raw
+        .whereType<Map>()
+        .map((m) => _parseOrder(Map<String, dynamic>.from(m)))
+        .toList();
   }
 
   @override
   Future<DeliveryOrder> getOrderById(String orderId) async {
-    return _orders.firstWhere(
-      (o) => o.id == orderId,
-      orElse: () => _orders.first,
+    final res = await _apiClient.get<Map<String, dynamic>>(
+      '/partner/orders/${Uri.encodeComponent(orderId)}',
     );
-  }
-
-  @override
-  Future<DeliveryOrder> acceptOrder(String orderId) async {
-    if (_apiClient.isConfigured) {
-      await _apiClient.post<dynamic>('/partner/orders/$orderId/accept');
-    }
-    final idx = _orders.indexWhere((o) => o.id == orderId);
-    if (idx < 0) throw const ServerFailure('Order no longer available.');
-    if (_orders[idx].status != DeliveryOrderStatus.newOrder) {
-      throw const ValidationFailure(
-        'Order has already been accepted or expired.',
-      );
-    }
-    _orders[idx] = _orders[idx].copyWith(status: DeliveryOrderStatus.accepted);
-    return _orders[idx];
-  }
-
-  @override
-  Future<void> rejectOrder(String orderId) async {
-    if (_apiClient.isConfigured) {
-      await _apiClient.post<dynamic>('/partner/orders/$orderId/reject');
-    }
-    final idx = _orders.indexWhere((o) => o.id == orderId);
-    if (idx >= 0) {
-      _orders[idx] = _orders[idx].copyWith(
-        status: DeliveryOrderStatus.rejected,
-      );
-    }
-  }
-
-  @override
-  Future<DeliveryOrder> markPickedUp(String orderId) async {
-    if (_apiClient.isConfigured) {
-      await _apiClient.post<dynamic>('/partner/orders/$orderId/pickup');
-    }
-    final idx = _orders.indexWhere((o) => o.id == orderId);
-    if (idx >= 0) {
-      _orders[idx] = _orders[idx].copyWith(
-        status: DeliveryOrderStatus.outForDelivery,
-      );
-      return _orders[idx];
+    final order = res.data?['order'];
+    if (order is Map) {
+      return _parseOrder(Map<String, dynamic>.from(order));
     }
     throw const ServerFailure('Order not found.');
   }
 
   @override
+  Future<DeliveryOrder> acceptOrder(String orderId) async {
+    final res = await _apiClient.post<Map<String, dynamic>>(
+      '/partner/orders/${Uri.encodeComponent(orderId)}/accept',
+    );
+    final order = res.data?['order'];
+    if (order is Map) return _parseOrder(Map<String, dynamic>.from(order));
+    return getOrderById(orderId);
+  }
+
+  @override
+  Future<void> rejectOrder(String orderId) async {
+    await _apiClient.post<dynamic>(
+      '/partner/orders/${Uri.encodeComponent(orderId)}/reject',
+      data: {'reason': 'Rejected by delivery partner'},
+    );
+  }
+
+  @override
+  Future<DeliveryOrder> markPickedUp(String orderId) async {
+    final res = await _apiClient.post<Map<String, dynamic>>(
+      '/partner/orders/${Uri.encodeComponent(orderId)}/pickup',
+    );
+    final order = res.data?['order'];
+    if (order is Map) return _parseOrder(Map<String, dynamic>.from(order));
+    return getOrderById(orderId);
+  }
+
+  @override
   Future<bool> verifyDeliveryOtp(String orderId, String otp) async {
-    if (_apiClient.isConfigured) {
-      await _apiClient.post<dynamic>(
-        '/partner/orders/$orderId/verify-otp',
-        data: {'otp': otp},
-      );
-      return true;
-    }
-    final order = await getOrderById(orderId);
-    return otp.trim() == order.deliveryOtp || otp.trim() == '1234';
+    final res = await _apiClient.post<Map<String, dynamic>>(
+      '/partner/orders/${Uri.encodeComponent(orderId)}/verify-otp',
+      data: {'otp': otp.trim()},
+    );
+    return res.data?['verified'] == true;
   }
 
   @override
@@ -241,103 +298,197 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
         'Please capture at least 1 delivery proof photo.',
       );
     }
-    final validOtp = await verifyDeliveryOtp(orderId, otp);
-    if (!validOtp) {
-      throw const ValidationFailure('Invalid customer delivery OTP.');
-    }
-    if (_apiClient.isConfigured) {
-      final formData = FormData.fromMap({
-        'otp': otp,
-        'files': [
-          for (final path in proofImagePaths)
-            await MultipartFile.fromFile(path),
-        ],
-      });
-      await _apiClient.post<dynamic>(
-        '/partner/orders/$orderId/complete',
-        data: formData,
-      );
-    }
-    final idx = _orders.indexWhere((o) => o.id == orderId);
-    if (idx >= 0) {
-      _orders[idx] = _orders[idx].copyWith(
-        status: DeliveryOrderStatus.delivered,
-      );
-      return _orders[idx];
-    }
-    throw const ServerFailure('Order not found.');
+    final res = await _apiClient.post<Map<String, dynamic>>(
+      '/partner/orders/${Uri.encodeComponent(orderId)}/complete',
+      data: FormData.fromMap({
+        'otp': otp.trim(),
+        'photoUrl': proofImagePaths.first,
+      }),
+    );
+    final order = res.data?['order'];
+    if (order is Map) return _parseOrder(Map<String, dynamic>.from(order));
+    return getOrderById(orderId);
   }
 
   @override
   Future<EarningsSummary> getEarnings({String range = 'month'}) async {
-    if (_apiClient.isConfigured) {
-      await _apiClient.get<dynamic>(
-        '/partner/earnings',
-        queryParameters: {'range': range},
-      );
-    }
-    return PartnerDemoData.earnings;
+    final res = await _apiClient.get<Map<String, dynamic>>(
+      '/partner/earnings',
+      queryParameters: {'range': range},
+    );
+    final d = res.data ?? const {};
+    final rawPayouts = d['payouts'] as List<dynamic>? ?? const [];
+    return EarningsSummary(
+      totalEarnings: _toDouble(d['totalEarnings']),
+      thisMonth: _toDouble(d['thisMonth']),
+      today: _toDouble(d['today']),
+      thisWeek: _toDouble(d['thisWeek']),
+      fixedSalary: _toDouble(d['fixedSalary']),
+      deliveryIncentive: _toDouble(d['deliveryIncentive']),
+      otherBonuses: _toDouble(d['otherBonuses']),
+      payouts: rawPayouts
+          .whereType<Map>()
+          .map((p) {
+            final m = Map<String, dynamic>.from(p);
+            return PayoutTransaction(
+              id: (m['id'] ?? '').toString(),
+              date: (m['date'] ?? '').toString(),
+              amount: _toDouble(m['amount']),
+              status: (m['status'] ?? 'Pending').toString(),
+              method: (m['method'] ?? 'Bank Transfer').toString(),
+            );
+          })
+          .toList(),
+    );
   }
 
   @override
-  Future<List<PartnerDocument>> getDocuments() async =>
-      List.unmodifiable(_documents);
+  Future<List<PartnerDocument>> getDocuments() async {
+    final res = await _apiClient.get<Map<String, dynamic>>(
+      '/partner/documents',
+    );
+    final raw = res.data?['items'] as List<dynamic>? ?? const [];
+    return raw
+        .whereType<Map>()
+        .map((it) {
+          final m = Map<String, dynamic>.from(it);
+          return PartnerDocument(
+            id: (m['id'] ?? '').toString(),
+            title: (m['title'] ?? '').toString(),
+            status: (m['status'] ?? 'Pending').toString(),
+            fileName: m['fileName']?.toString(),
+          );
+        })
+        .toList();
+  }
 
   @override
   Future<PartnerDocument> uploadDocument(String docId, String fileName) async {
-    final idx = _documents.indexWhere((d) => d.id == docId);
-    if (idx >= 0) {
-      _documents[idx] = PartnerDocument(
-        id: _documents[idx].id,
-        title: _documents[idx].title,
-        status: 'Pending',
-        fileName: fileName,
-      );
-      return _documents[idx];
-    }
-    throw const ServerFailure('Document not found.');
+    final res = await _apiClient.post<Map<String, dynamic>>(
+      '/partner/documents/${Uri.encodeComponent(docId)}',
+      data: {'fileName': fileName},
+    );
+    final m = (res.data?['document'] is Map)
+        ? Map<String, dynamic>.from(res.data!['document'] as Map)
+        : <String, dynamic>{};
+    return PartnerDocument(
+      id: (m['id'] ?? docId).toString(),
+      title: (m['title'] ?? docId).toString(),
+      status: (m['status'] ?? 'Pending').toString(),
+      fileName: m['fileName']?.toString() ?? fileName,
+    );
   }
 
   @override
-  Future<BankAccount> getBankAccount() async => _bankAccount;
+  Future<BankAccount> getBankAccount() async {
+    final res = await _apiClient.get<Map<String, dynamic>>('/partner/bank');
+    final m = (res.data?['bankAccount'] is Map)
+        ? Map<String, dynamic>.from(res.data!['bankAccount'] as Map)
+        : <String, dynamic>{};
+    return BankAccount(
+      accountHolder: (m['accountHolder'] ?? '').toString(),
+      bankName: (m['bankName'] ?? '').toString(),
+      accountNumber: (m['accountNumber'] ?? '').toString(),
+      ifscCode: (m['ifscCode'] ?? '').toString(),
+    );
+  }
 
   @override
   Future<BankAccount> updateBankAccount(BankAccount account) async {
-    _bankAccount = account;
-    return _bankAccount;
+    final res = await _apiClient.put<Map<String, dynamic>>(
+      '/partner/bank',
+      data: {
+        'accountHolder': account.accountHolder,
+        'bankName': account.bankName,
+        'accountNumber': account.accountNumber,
+        'ifscCode': account.ifscCode,
+      },
+    );
+    final m = (res.data?['bankAccount'] is Map)
+        ? Map<String, dynamic>.from(res.data!['bankAccount'] as Map)
+        : <String, dynamic>{};
+    return BankAccount(
+      accountHolder: (m['accountHolder'] ?? account.accountHolder).toString(),
+      bankName: (m['bankName'] ?? account.bankName).toString(),
+      accountNumber: (m['accountNumber'] ?? account.accountNumber).toString(),
+      ifscCode: (m['ifscCode'] ?? account.ifscCode).toString(),
+    );
   }
 
   @override
-  Future<List<AttendanceRecord>> getAttendanceHistory() async =>
-      List.unmodifiable(_attendance);
+  Future<List<AttendanceRecord>> getAttendanceHistory() async {
+    final res = await _apiClient.get<Map<String, dynamic>>(
+      '/partner/attendance',
+    );
+    final raw = res.data?['items'] as List<dynamic>? ?? const [];
+    return raw
+        .whereType<Map>()
+        .map((it) {
+          final m = Map<String, dynamic>.from(it);
+          return AttendanceRecord(
+            date: (m['date'] ?? '').toString(),
+            checkIn: (m['checkIn'] ?? '--').toString(),
+            checkOut: (m['checkOut'] ?? '--').toString(),
+            workingHours: (m['workingHours'] ?? '--').toString(),
+            status: (m['status'] ?? 'Present').toString(),
+          );
+        })
+        .toList();
+  }
 
   @override
   Future<AttendanceRecord> checkIn() async {
-    final record = const AttendanceRecord(
-      date: 'Today',
-      checkIn: 'Just now',
-      checkOut: '--',
-      workingHours: 'Active',
-      status: 'Present',
+    final res = await _apiClient.post<Map<String, dynamic>>(
+      '/partner/attendance/check-in',
     );
-    _attendance.insert(0, record);
-    return record;
+    final m = (res.data?['record'] is Map)
+        ? Map<String, dynamic>.from(res.data!['record'] as Map)
+        : <String, dynamic>{};
+    return AttendanceRecord(
+      date: (m['date'] ?? 'Today').toString(),
+      checkIn: (m['checkIn'] ?? 'Just now').toString(),
+      checkOut: (m['checkOut'] ?? '--').toString(),
+      workingHours: (m['workingHours'] ?? 'Active').toString(),
+      status: (m['status'] ?? 'Present').toString(),
+    );
   }
 
   @override
   Future<AttendanceRecord> checkOut() async {
-    final record = const AttendanceRecord(
-      date: 'Today',
-      checkIn: '09:05 AM',
-      checkOut: 'Just now',
-      workingHours: '8h 45m',
-      status: 'Completed',
+    final res = await _apiClient.post<Map<String, dynamic>>(
+      '/partner/attendance/check-out',
     );
-    if (_attendance.isNotEmpty) _attendance[0] = record;
-    return record;
+    final m = (res.data?['record'] is Map)
+        ? Map<String, dynamic>.from(res.data!['record'] as Map)
+        : <String, dynamic>{};
+    return AttendanceRecord(
+      date: (m['date'] ?? 'Today').toString(),
+      checkIn: (m['checkIn'] ?? '--').toString(),
+      checkOut: (m['checkOut'] ?? 'Just now').toString(),
+      workingHours: (m['workingHours'] ?? 'Completed').toString(),
+      status: (m['status'] ?? 'Completed').toString(),
+    );
   }
 
   @override
-  Future<List<PartnerNotification>> getNotifications() async =>
-      PartnerDemoData.notifications;
+  Future<List<PartnerNotification>> getNotifications() async {
+    final res = await _apiClient.get<Map<String, dynamic>>(
+      '/partner/notifications',
+    );
+    final raw = res.data?['items'] as List<dynamic>? ?? const [];
+    return raw
+        .whereType<Map>()
+        .map((it) {
+          final m = Map<String, dynamic>.from(it);
+          return PartnerNotification(
+            id: (m['id'] ?? '').toString(),
+            title: (m['title'] ?? '').toString(),
+            body: (m['body'] ?? '').toString(),
+            time: (m['time'] ?? '').toString(),
+            type: (m['type'] ?? 'order').toString(),
+            isRead: m['isRead'] == true,
+          );
+        })
+        .toList();
+  }
 }

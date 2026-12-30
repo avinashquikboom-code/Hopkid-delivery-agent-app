@@ -4,6 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/errors/failures.dart';
 import '../../../core/services/providers.dart';
+import '../../dashboard/viewmodels/dashboard_viewmodel.dart';
+import '../../earnings/viewmodels/earnings_viewmodel.dart';
+import '../../orders/viewmodels/orders_viewmodel.dart';
+import '../../profile/viewmodels/profile_viewmodel.dart';
 
 class PartnerAuthState {
   final String countryCode;
@@ -11,6 +15,7 @@ class PartnerAuthState {
   final bool isLoading;
   final bool isAuthenticated;
   final int resendSeconds;
+  final String? devOtp;
   final String? errorMessage;
 
   const PartnerAuthState({
@@ -19,6 +24,7 @@ class PartnerAuthState {
     this.isLoading = false,
     this.isAuthenticated = false,
     this.resendSeconds = 0,
+    this.devOtp,
     this.errorMessage,
   });
 
@@ -28,6 +34,8 @@ class PartnerAuthState {
     bool? isLoading,
     bool? isAuthenticated,
     int? resendSeconds,
+    String? devOtp,
+    bool clearDevOtp = false,
     String? errorMessage,
     bool clearError = false,
   }) {
@@ -37,6 +45,7 @@ class PartnerAuthState {
       isLoading: isLoading ?? this.isLoading,
       isAuthenticated: isAuthenticated ?? this.isAuthenticated,
       resendSeconds: resendSeconds ?? this.resendSeconds,
+      devOtp: clearDevOtp ? null : (devOtp ?? this.devOtp),
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
@@ -56,13 +65,13 @@ class PartnerAuthViewModel extends Notifier<PartnerAuthState> {
   }
 
   Future<bool> sendOtp(String mobile) async {
-    state = state.copyWith(isLoading: true, mobile: mobile, clearError: true);
+    state = state.copyWith(isLoading: true, mobile: mobile, clearError: true, clearDevOtp: true);
     try {
-      await ref
+      final otp = await ref
           .read(partnerAuthRepositoryProvider)
           .sendOtp(countryCode: state.countryCode, mobile: mobile);
       _startResendTimer();
-      state = state.copyWith(isLoading: false);
+      state = state.copyWith(isLoading: false, devOtp: otp);
       return true;
     } on Failure catch (e) {
       state = state.copyWith(isLoading: false, errorMessage: e.message);
@@ -87,6 +96,7 @@ class PartnerAuthViewModel extends Notifier<PartnerAuthState> {
             otp: otp,
           );
       _timer?.cancel();
+      _invalidateDataProviders();
       state = state.copyWith(isLoading: false, isAuthenticated: true);
       return true;
     } on Failure catch (e) {
@@ -114,8 +124,16 @@ class PartnerAuthViewModel extends Notifier<PartnerAuthState> {
     });
   }
 
+  void _invalidateDataProviders() {
+    ref.invalidate(dashboardViewModelProvider);
+    ref.invalidate(ordersViewModelProvider);
+    ref.invalidate(earningsViewModelProvider);
+    ref.invalidate(partnerProfileViewModelProvider);
+  }
+
   Future<void> logout() async {
     await ref.read(partnerAuthRepositoryProvider).logout();
+    _invalidateDataProviders();
     state = const PartnerAuthState();
   }
 }

@@ -2,7 +2,7 @@ import '../entities/delivery_entities.dart';
 
 abstract class PartnerAuthRepository {
   Future<bool> hasActiveSession();
-  Future<void> sendOtp({required String countryCode, required String mobile});
+  Future<String?> sendOtp({required String countryCode, required String mobile});
   Future<void> verifyOtp({
     required String countryCode,
     required String mobile,

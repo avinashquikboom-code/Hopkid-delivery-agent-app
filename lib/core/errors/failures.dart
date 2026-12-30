@@ -1,6 +1,9 @@
 abstract class Failure {
   final String message;
   const Failure(this.message);
+
+  @override
+  String toString() => message;
 }
 
 class NetworkFailure extends Failure {
@@ -16,6 +19,12 @@ class ServerFailure extends Failure {
 
 class AuthFailure extends Failure {
   const AuthFailure([super.message = 'Session expired. Please sign in again.']);
+}
+
+class ForbiddenFailure extends Failure {
+  const ForbiddenFailure([
+    super.message = 'You do not have permission to perform this action.',
+  ]);
 }
 
 class ValidationFailure extends Failure {
